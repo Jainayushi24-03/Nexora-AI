@@ -1,106 +1,101 @@
-# Nexora AI – Hackathon Winner Career Intelligence Platform
+# 🚀 Nexora AI – AI-Powered Career Intelligence & Interview Preparation Platform
 
-> **Tagline:** "Analyze. Learn. Upgrade. Get Interview Ready."
+> **Analyze. Learn. Upgrade. Get Interview Ready.**
 
-Nexora AI is a production-ready Career Intelligence Platform designed to transform uploaded resumes, notes, PDFs, and job descriptions into an interactive, growth-oriented career ecosystem.
+Nexora AI is an AI-powered Career Intelligence and Interview Preparation Platform that transforms resumes, notes, PDFs, and job descriptions into personalized career insights and interview preparation.
 
----
-
-## ⚡ Key Capabilities
-1. **Resume & Document Intelligence & ATS Audits**: Scans documents/resumes to extract profile nodes, calculate compatibility match indexes, and processes raw documents using semantic indexing and RAG pipelines for contextual Q&A and summary.
-2. **Career Recommendations**: Suggests matching tech roles and maps market growth curves.
-3. **Skill Gap Analysis**: Pinpoints missing technical frameworks and libraries.
-4. **Interview Preparation**: Provides technical questions with tiered answer models.
-5. **3D Vector Embedding Space Explorer**: Visualizes semantic proximities between capabilities and job roles.
-6. **Career Knowledge Graphs**: Interactive NetworkX maps tracing resources, mock questions, and target requirements.
+The platform uses **RAG (Retrieval-Augmented Generation), Mistral AI, vector embeddings, semantic search, and AI-driven analysis** to help candidates understand their skills, identify skill gaps, explore suitable career paths, and prepare for technical interviews.
 
 ---
 
-## 🏗️ Phase 1 Project Architecture
+## ✨ Key Features
 
-```
-├── app.py                     # Streamlit Main Dashboard & Navigation
-├── requirements.txt           # Project Dependencies
-├── .env.example               # Environment Variables Template
-├── README.md                  # System Documentation
-├── pages/                     # Streamlit Multi-page Skeletons
-│   ├── 1_Resume_Intelligence.py
-│   ├── 2_Career_Advisor.py
-│   ├── 3_Skill_Gap.py
-│   ├── 4_Interview_Prep.py
-│   ├── 5_Knowledge_Graph.py
-│   ├── 6_Embedding_Visualization.py
-│   └── 7_Roadmap_and_Readiness.py
-├── agents/                    # CrewAI Agent Definitions
-│   ├── resume_agent.py
-│   ├── career_agent.py
-│   ├── skill_gap_agent.py
-│   ├── document_agent.py
-│   ├── interview_agent.py
-│   ├── answer_agent.py
-│   ├── roadmap_agent.py
-│   └── readiness_agent.py
-├── crew/                      # CrewAI Crew Orchestration
-│   └── career_crew.py
-├── rag/                       # RAG Pipeline (Chunking, Vector Ops)
-│   ├── chunking.py
-│   ├── embeddings.py
-│   ├── retriever.py
-│   └── vector_store.py
-├── graph/                     # NetworkX Knowledge Graph Engine
-│   ├── knowledge_graph.py
-│   └── graph_builder.py
-├── visualization/             # 3D Plotly & Dimensionality Reduction
-│   ├── embedding_plot.py
-│   ├── umap_reducer.py
-│   └── tsne_reducer.py
-├── services/                  # Core External Services Wrappers
-│   ├── mistral_ocr.py
-│   ├── mistral_service.py
-│   ├── pinecone_service.py
-│   └── ats_service.py
+### 📄 Resume & Document Intelligence
 
-├── database/                  # Local Database (SQLite)
-│   └── connection.py
-├── models/                    # Data Schemas (Pydantic / SQL)
-│   └── schemas.py
-└── utils/                     # Logging & Helper Functions
-    └── logger.py
-```
+- Upload resumes, PDFs, notes, and job descriptions.
+- Extract meaningful information from unstructured documents.
+- Analyze candidate profiles using AI.
+- Perform ATS-oriented resume analysis.
+- Generate contextual summaries and insights.
+- Use RAG-based semantic retrieval for document-related queries.
+
+### 🎯 Career Recommendations
+
+- Analyze the candidate's skills, experience, and projects.
+- Recommend suitable technical career roles.
+- Compare the candidate profile with target job requirements.
+- Provide career-oriented insights based on the candidate's current profile.
+
+### 🧩 Skill Gap Analysis
+
+- Compare existing skills with target job requirements.
+- Identify missing technologies, frameworks, and libraries.
+- Highlight areas that need improvement.
+- Help candidates understand which skills they should prioritize.
+
+### 🎤 AI-Powered Interview Preparation
+
+The major focus of Nexora AI is personalized interview preparation.
+
+- Generate technical interview questions.
+- Generate questions based on the candidate's resume.
+- Generate role-specific questions based on job requirements.
+- Provide different levels of interview questions.
+- Generate structured answer models.
+- Use candidate-specific context instead of relying only on generic questions.
+- Help candidates prepare for technical interviews more effectively.
+
+### 🌐 3D Vector Embedding Space Explorer
+
+- Visualize semantic relationships between skills, capabilities, and job roles.
+- Explore the relationship between different career concepts.
+- Represent high-dimensional embeddings in an interactive visual space.
+
+### 🕸️ Career Knowledge Graph
+
+- Build interactive career knowledge graphs.
+- Connect skills, job requirements, resources, and interview questions.
+- Visualize relationships between different career concepts.
+- Help users understand how individual skills connect to their target career.
+
+### 🗺️ Career Roadmap & Readiness
+
+- Generate personalized career roadmaps.
+- Identify learning priorities.
+- Highlight the gap between current skills and target requirements.
+- Provide career-readiness insights.
 
 ---
 
-## 🚀 Setup & Execution Guide
+# 🧠 RAG-Based Architecture
 
-### 1. Prerequisites
-- Python 3.10 or 3.11 installed.
-- C++ build tools (optional, helps with standard `umap-learn` builds. Fallback PCA is embedded).
+Nexora AI uses a **Retrieval-Augmented Generation (RAG)** architecture to make AI responses more relevant to the user's own career information.
 
-### 2. Configure Environment
-1. Copy the environment template:
-   ```bash
-   cp .env.example .env
-   ```
-2. Open `.env` and fill in your keys:
-   - `OPENAI_API_KEY`: Required for active OpenAI LLM services.
-   - `MISTRAL_API_KEY`: Required for active Mistral OCR document ingestion.
-   - `QDRANT_URL`: Set to `:memory:` to run transiently locally, or point to Qdrant Cloud cluster.
+Instead of directly sending every query to an LLM, the system first retrieves relevant information from the user's stored documents and then provides that context to the AI model.
 
-### 3. Install Dependencies
-```bash
-pip install -r requirements.txt
-```
-
-### 4. Run Streamlit Application
-Launch the server local instance:
-```bash
-streamlit run app.py
-```
-Open [http://localhost:8501](http://localhost:8501) in your browser.
-
-### 5. Run with Docker Compose
-To build and spin up the Streamlit web application and a local persistent Qdrant instance together:
-```bash
-docker compose up --build
-```
-Open [http://localhost:8501](http://localhost:8501) in your browser. The application will automatically route vector indexing to the concurrent Qdrant service.
+```text
+Resume / PDF / Notes / Job Description
+                  │
+                  ▼
+          Document Processing
+                  │
+                  ▼
+             Text Chunking
+                  │
+                  ▼
+             Embeddings
+                  │
+                  ▼
+        Vector Database / Storage
+                  │
+                  ▼
+          Semantic Retrieval
+                  │
+                  ▼
+          Relevant Context
+                  │
+                  ▼
+              Mistral AI
+                  │
+                  ▼
+       Personalized AI Response
