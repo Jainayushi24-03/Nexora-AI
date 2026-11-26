@@ -4,12 +4,17 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 
 export interface PipelineSessionData {
   email: string;
+  candidate_email?: string;
   name: string;
+  phone?: string;
+  location?: string;
+  links?: string[];
   target_role: string;
   skills_extracted: string[];
   education: string[];
   experience: string[];
   projects: string[];
+  achievements?: string[];
   ats_score: number;
   strengths: string[];
   weaknesses_improvements: string[];

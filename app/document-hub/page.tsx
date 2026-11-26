@@ -329,18 +329,36 @@ export default function DocumentHubPage() {
                   )}
 
                   <div className="mt-4 p-3 bg-zinc-950 border border-border rounded text-left space-y-1.5 text-xs text-muted">
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <span>Candidate:</span>
-                      <strong className="text-white">{sessionData.name}</strong>
+                      <strong className="text-white text-right">{sessionData.name}</strong>
                     </div>
-                    <div className="flex justify-between">
-                      <span>Email Logged:</span>
-                      <strong className="text-white">{sessionData.email}</strong>
+                    <div className="flex justify-between gap-2">
+                      <span>Resume Email:</span>
+                      <strong className="text-white text-right break-all">{sessionData.candidate_email || sessionData.email}</strong>
                     </div>
+                    {sessionData.candidate_email && sessionData.candidate_email !== sessionData.email && (
+                      <div className="flex justify-between gap-2">
+                        <span>Email Logged:</span>
+                        <strong className="text-zinc-300 text-right break-all">{sessionData.email}</strong>
+                      </div>
+                    )}
+                    {sessionData.phone && (
+                      <div className="flex justify-between gap-2">
+                        <span>Phone:</span>
+                        <strong className="text-white text-right">{sessionData.phone}</strong>
+                      </div>
+                    )}
+                    {sessionData.location && (
+                      <div className="flex justify-between gap-2">
+                        <span>Location:</span>
+                        <strong className="text-white text-right">{sessionData.location}</strong>
+                      </div>
+                    )}
                     {sessionData.rag_ingested && (
-                      <div className="flex justify-between">
+                      <div className="flex justify-between gap-2">
                         <span>RAG Ingest Status:</span>
-                        <strong className="text-emerald-400 font-mono">ACTIVE ({sessionData.rag_ingested.chunksCount} chunks)</strong>
+                        <strong className="text-emerald-400 font-mono text-right">ACTIVE ({sessionData.rag_ingested.chunksCount} chunks)</strong>
                       </div>
                     )}
                   </div>
@@ -349,24 +367,59 @@ export default function DocumentHubPage() {
                 <Card className="bg-surface border-border p-5 space-y-4">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-white">Candidate Details</h3>
                   <div className="space-y-3.5 text-xs">
+                    {sessionData.skills_extracted && sessionData.skills_extracted.length > 0 && (
+                      <div>
+                        <h4 className="text-[10px] font-bold text-muted uppercase tracking-wider mb-1.5">Extracted Skills</h4>
+                        <div className="flex flex-wrap gap-1.5">
+                          {sessionData.skills_extracted.map((skill, idx) => (
+                            <span
+                              key={idx}
+                              className="px-2 py-0.5 rounded bg-zinc-950 border border-border text-[11px] text-zinc-200"
+                            >
+                              {skill}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div>
                       <h4 className="text-[10px] font-bold text-muted uppercase tracking-wider mb-1">Education</h4>
-                      <ul className="list-disc list-inside text-zinc-300 space-y-1">
-                        {sessionData.education.map((edu, idx) => <li key={idx}>{edu}</li>)}
-                      </ul>
+                      {sessionData.education && sessionData.education.length > 0 ? (
+                        <ul className="list-disc list-inside text-zinc-300 space-y-1">
+                          {sessionData.education.map((edu, idx) => <li key={idx}>{edu}</li>)}
+                        </ul>
+                      ) : (
+                        <p className="text-zinc-500 italic">No education entries detected in resume.</p>
+                      )}
                     </div>
                     <div>
                       <h4 className="text-[10px] font-bold text-muted uppercase tracking-wider mb-1">Experience</h4>
-                      <ul className="list-disc list-inside text-zinc-300 space-y-1">
-                        {sessionData.experience.map((exp, idx) => <li key={idx}>{exp}</li>)}
-                      </ul>
+                      {sessionData.experience && sessionData.experience.length > 0 ? (
+                        <ul className="list-disc list-inside text-zinc-300 space-y-1">
+                          {sessionData.experience.map((exp, idx) => <li key={idx}>{exp}</li>)}
+                        </ul>
+                      ) : (
+                        <p className="text-zinc-500 italic">No formal work experience section listed in resume.</p>
+                      )}
                     </div>
                     <div>
                       <h4 className="text-[10px] font-bold text-muted uppercase tracking-wider mb-1">Projects</h4>
-                      <ul className="list-disc list-inside text-zinc-300 space-y-1">
-                        {sessionData.projects.map((proj, idx) => <li key={idx}>{proj}</li>)}
-                      </ul>
+                      {sessionData.projects && sessionData.projects.length > 0 ? (
+                        <ul className="list-disc list-inside text-zinc-300 space-y-1">
+                          {sessionData.projects.map((proj, idx) => <li key={idx}>{proj}</li>)}
+                        </ul>
+                      ) : (
+                        <p className="text-zinc-500 italic">No project entries detected in resume.</p>
+                      )}
                     </div>
+                    {sessionData.achievements && sessionData.achievements.length > 0 && (
+                      <div>
+                        <h4 className="text-[10px] font-bold text-muted uppercase tracking-wider mb-1">Achievements & Certifications</h4>
+                        <ul className="list-disc list-inside text-zinc-300 space-y-1">
+                          {sessionData.achievements.map((ach, idx) => <li key={idx}>{ach}</li>)}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 </Card>
               </div>
@@ -383,26 +436,34 @@ export default function DocumentHubPage() {
                 <div className="space-y-4">
                   <div>
                     <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-2">Profile Strengths</h4>
-                    <ul className="space-y-2 text-xs text-zinc-300">
-                      {sessionData.strengths.map((str, idx) => (
-                        <li key={idx} className="flex items-start gap-2">
-                          <span className="text-emerald-400 font-extrabold">+</span>
-                          <span>{str}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    {sessionData.strengths && sessionData.strengths.length > 0 ? (
+                      <ul className="space-y-2 text-xs text-zinc-300">
+                        {sessionData.strengths.map((str, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="text-emerald-400 font-extrabold">+</span>
+                            <span>{str}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-zinc-500 italic">No profile strengths generated yet. Re-upload resume to analyze.</p>
+                    )}
                   </div>
 
                   <div className="border-t border-border/30 pt-4">
                     <h4 className="text-xs font-bold text-white uppercase tracking-wider mb-2">ATS Improvement Areas</h4>
-                    <ul className="space-y-2 text-xs text-zinc-300">
-                      {sessionData.weaknesses_improvements.map((weak, idx) => (
-                        <li key={idx} className="flex items-start gap-2">
-                          <span className="text-rose-400 font-extrabold">-</span>
-                          <span>{weak}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    {sessionData.weaknesses_improvements && sessionData.weaknesses_improvements.length > 0 ? (
+                      <ul className="space-y-2 text-xs text-zinc-300">
+                        {sessionData.weaknesses_improvements.map((weak, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="text-rose-400 font-extrabold">-</span>
+                            <span>{weak}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-xs text-zinc-500 italic">No ATS improvement areas generated yet. Re-upload resume to analyze.</p>
+                    )}
                   </div>
                 </div>
               </Card>
@@ -509,7 +570,7 @@ export default function DocumentHubPage() {
                   <div className="space-y-4 pt-2 border-t border-border/30">
                     <div>
                       <h5 className="text-xs font-bold text-white uppercase tracking-wider mb-2">Answer Synthesis</h5>
-                      <div className="p-4 bg-zinc-950 border border-border rounded text-zinc-300 text-xs leading-relaxed font-sans">
+                      <div className="p-4 bg-zinc-950 border border-border rounded text-zinc-300 text-xs leading-relaxed font-sans whitespace-pre-line">
                         {answer}
                       </div>
                     </div>

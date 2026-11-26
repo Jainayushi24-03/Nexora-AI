@@ -49,16 +49,46 @@ export class MistralService {
   }
 
   private generateMockEmbedding(text: string): number[] {
-    // Generate a pseudo-random seed based on the input text
-    let hash = 0;
-    for (let i = 0; i < text.length; i++) {
-      hash = text.charCodeAt(i) + ((hash << 5) - hash);
+    // Deterministic 1024-dim feature-hashed token & bigram embedding (L2-normalized)
+    // so cosine similarity preserves lexical/semantic overlap when Mistral API is unavailable.
+    const dim = 1024;
+    const vector = new Array<number>(dim).fill(0);
+    const tokens = (text.toLowerCase().match(/[a-z0-9.+#-]+/g) || []).filter((t) => t.length >= 2);
+
+    const hashFeature = (feature: string, seed = 0): number => {
+      let h = 2166136261 ^ seed;
+      for (let i = 0; i < feature.length; i++) {
+        h ^= feature.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    };
+
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      const idx1 = hashFeature(tok, 1) % dim;
+      const sign1 = (hashFeature(tok, 2) & 1) === 0 ? 1 : -1;
+      vector[idx1] += sign1 * 1.0;
+
+      if (i + 1 < tokens.length) {
+        const bigram = `${tok}_${tokens[i + 1]}`;
+        const idx2 = hashFeature(bigram, 3) % dim;
+        const sign2 = (hashFeature(bigram, 4) & 1) === 0 ? 1 : -1;
+        vector[idx2] += sign2 * 0.7;
+      }
     }
-    
-    const vector: number[] = [];
-    for (let i = 0; i < 1024; i++) {
-      const pseudoRandomValue = Math.sin(hash + i) * 10000;
-      vector.push(pseudoRandomValue - Math.floor(pseudoRandomValue));
+
+    let norm = 0;
+    for (let i = 0; i < dim; i++) {
+      norm += vector[i] * vector[i];
+    }
+    norm = Math.sqrt(norm);
+    if (norm === 0) {
+      vector[0] = 1;
+      return vector;
+    }
+    for (let i = 0; i < dim; i++) {
+      vector[i] /= norm;
     }
     return vector;
   }

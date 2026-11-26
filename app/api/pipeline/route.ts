@@ -7,6 +7,8 @@ import { imagekitService } from '@/lib/imagekit';
 import { mistralService } from '@/lib/mistral';
 import { pineconeService } from '@/lib/pinecone';
 import { dbManager } from '@/lib/db';
+import { parseResumeText, analyzeResumeAtsAndCareer } from '@/lib/resumeParser';
+import { generateRoleBasedInterviewQuestions } from '@/lib/interviewGenerator';
 
 function splitTextIntoChunks(text: string, chunkSize = 800, chunkOverlap = 200): string[] {
   const chunks: string[] = [];
@@ -86,7 +88,9 @@ export async function POST(request: Request) {
       }
     }
 
-    // 2. Parse candidate resume using LLM
+    // 2. Deterministic resume parse + LLM enrichment
+    const deterministicParsed = parseResumeText(rawText, email);
+
     const parsePrompt = `
     Extract structured candidate details from the following resume text.
     Resume Text:
@@ -97,14 +101,17 @@ export async function POST(request: Request) {
     {
       "name": "Full name of candidate",
       "email": "Email address from resume or empty string",
+      "phone": "Phone number from resume or empty string",
+      "location": "City/State/Country from resume or empty string",
       "skills": ["array of professional technical skills extracted"],
       "education": ["array of colleges, degrees, graduation dates"],
       "experience": ["array of jobs, roles, and bullet summaries"],
       "projects": ["array of projects built"],
+      "achievements": ["array of achievements, certifications, or extracurriculars"],
       "years_of_experience": 2
     }`;
 
-    let parsedCandidate: any;
+    let parsedCandidate: any = {};
     try {
       parsedCandidate = await mistralService.generateStructuredCompletion(
         parsePrompt,
@@ -112,25 +119,61 @@ export async function POST(request: Request) {
         'ResumeExtractor'
       );
     } catch {
-      parsedCandidate = {
-        name: email.split('@')[0],
-        email: email,
-        skills: ['Python', 'SQL', 'Git', 'Flask'],
-        education: ['B.S. in Computer Science'],
-        experience: ['Software Developer'],
-        projects: ['Task API CLI'],
-        years_of_experience: 2
-      };
+      parsedCandidate = {};
     }
 
-    // Standardize candidate values
-    const candidateName = parsedCandidate.name || email.split('@')[0];
-    const candidateEmail = parsedCandidate.email || email;
-    const candidateSkills = parsedCandidate.skills && parsedCandidate.skills.length > 0 ? parsedCandidate.skills : ['Python', 'SQL', 'Git', 'Flask'];
-    const candidateEducation = parsedCandidate.education || [];
-    const candidateExperience = parsedCandidate.experience || [];
-    const candidateProjects = parsedCandidate.projects || [];
-    const candidateYoe = parsedCandidate.years_of_experience || 2;
+    const nonEmptyArray = (val: unknown): val is string[] =>
+      Array.isArray(val) && val.some((item) => typeof item === 'string' && item.trim().length > 0);
+
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+    const llmName = typeof parsedCandidate?.name === 'string' ? parsedCandidate.name.trim() : '';
+    const candidateName =
+      llmName && llmName.toLowerCase() !== email.split('@')[0].toLowerCase()
+        ? llmName
+        : deterministicParsed.name;
+
+    const llmEmail = typeof parsedCandidate?.email === 'string' ? parsedCandidate.email.trim() : '';
+    const candidateEmail = emailRegex.test(llmEmail) ? llmEmail : (deterministicParsed.email || email);
+    const candidatePhone = (typeof parsedCandidate?.phone === 'string' && parsedCandidate.phone.trim()) || deterministicParsed.phone;
+    const candidateLocation = (typeof parsedCandidate?.location === 'string' && parsedCandidate.location.trim()) || deterministicParsed.location;
+    const candidateLinks = deterministicParsed.links;
+
+    const candidateSkills = nonEmptyArray(parsedCandidate?.skills)
+      ? parsedCandidate.skills
+      : (deterministicParsed.skills.length > 0 ? deterministicParsed.skills : ['Software Development']);
+    const candidateEducation = nonEmptyArray(parsedCandidate?.education)
+      ? parsedCandidate.education
+      : deterministicParsed.education;
+    const candidateExperience = nonEmptyArray(parsedCandidate?.experience)
+      ? parsedCandidate.experience
+      : deterministicParsed.experience;
+    const candidateProjects = nonEmptyArray(parsedCandidate?.projects)
+      ? parsedCandidate.projects
+      : deterministicParsed.projects;
+    const candidateAchievements = nonEmptyArray(parsedCandidate?.achievements)
+      ? parsedCandidate.achievements
+      : deterministicParsed.achievements;
+    const candidateYoe =
+      typeof parsedCandidate?.years_of_experience === 'number'
+        ? parsedCandidate.years_of_experience
+        : deterministicParsed.years_of_experience;
+
+    const mergedParsedForAts = {
+      ...deterministicParsed,
+      name: candidateName,
+      email: candidateEmail,
+      phone: candidatePhone,
+      location: candidateLocation,
+      links: candidateLinks,
+      skills: candidateSkills,
+      education: candidateEducation,
+      experience: candidateExperience,
+      projects: candidateProjects,
+      achievements: candidateAchievements,
+      years_of_experience: candidateYoe,
+    };
+
+    const deterministicAtsCareer = analyzeResumeAtsAndCareer(mergedParsedForAts, rawText, jobDescription);
 
     // 3. Compare skills to job description and calculate ATS score
     const resLower = rawText.toLowerCase();
@@ -162,7 +205,7 @@ export async function POST(request: Request) {
       "weaknesses_improvements": ["array of changes to make to match keywords and qualifications better"]
     }`;
 
-    let atsResult: any;
+    let atsResult: any = {};
     try {
       atsResult = await mistralService.generateStructuredCompletion(
         atsPrompt,
@@ -170,14 +213,20 @@ export async function POST(request: Request) {
         'ATSScoring'
       );
     } catch {
-      atsResult = {
-        ats_score: 75,
-        strengths: ['Good backend foundation'],
-        weaknesses_improvements: ['Include container orchestration keywords like Kubernetes']
-      };
+      atsResult = {};
     }
-    const rawAtsScore = atsResult.ats_score || 70;
+
+    const rawAtsScore =
+      typeof atsResult?.ats_score === 'number' && atsResult.ats_score > 0
+        ? atsResult.ats_score
+        : deterministicAtsCareer.ats_score;
     const finalAtsScore = Math.min(Math.round((rawAtsScore * 0.7 + overlapPercentage * 0.3) * 10) / 10, 100);
+    const finalStrengths = nonEmptyArray(atsResult?.strengths)
+      ? atsResult.strengths
+      : deterministicAtsCareer.strengths;
+    const finalImprovements = nonEmptyArray(atsResult?.weaknesses_improvements)
+      ? atsResult.weaknesses_improvements
+      : deterministicAtsCareer.weaknesses_improvements;
 
     // 4. Career Advisor top 3 target roles
     const advisorPrompt = `
@@ -196,7 +245,7 @@ export async function POST(request: Request) {
       ]
     }`;
 
-    let advisorResult: any;
+    let advisorResult: any = {};
     try {
       advisorResult = await mistralService.generateStructuredCompletion(
         advisorPrompt,
@@ -204,16 +253,13 @@ export async function POST(request: Request) {
         'CareerAdvisor'
       );
     } catch {
-      advisorResult = {
-        top_roles: [
-          { role_name: 'Backend Engineer', description: 'Design RESTful APIs and handle scaling', growth_trend: '15% YoY growth' },
-          { role_name: 'Data Engineer', description: 'Orchestrate data ingestion pipelines', growth_trend: '22% YoY growth' },
-          { role_name: 'DevOps Specialist', description: 'Automate build pipelines and deploy container templates', growth_trend: '19% YoY growth' }
-        ]
-      };
+      advisorResult = {};
     }
-    const topRoles = advisorResult.top_roles || [];
-    const recommendedTopRole = topRoles[0]?.role_name || 'Backend Engineer';
+    const topRoles =
+      Array.isArray(advisorResult?.top_roles) && advisorResult.top_roles.length > 0
+        ? advisorResult.top_roles
+        : deterministicAtsCareer.career_recommendations;
+    const recommendedTopRole = topRoles[0]?.role_name || 'Software Engineer';
 
     // 5. Skill Gap Analysis against the recommended top role
     const gapPrompt = `
@@ -234,7 +280,7 @@ export async function POST(request: Request) {
       ]
     }`;
 
-    let gapResult: any;
+    let gapResult: any = {};
     try {
       gapResult = await mistralService.generateStructuredCompletion(
         gapPrompt,
@@ -242,17 +288,15 @@ export async function POST(request: Request) {
         'SkillGap'
       );
     } catch {
-      gapResult = {
-        skills_present: candidateSkills.slice(0, 4),
-        skills_missing: [
-          { skill_name: 'Kubernetes', current_proficiency: 'None', required_proficiency: 'Intermediate', estimated_learning_hours: 35 },
-          { skill_name: 'CI/CD Pipelines', current_proficiency: 'Beginner', required_proficiency: 'Intermediate', estimated_learning_hours: 15 },
-          { skill_name: 'Pinecone / Vector Databases', current_proficiency: 'None', required_proficiency: 'Intermediate', estimated_learning_hours: 10 }
-        ]
-      };
+      gapResult = {};
     }
-    const skillsPresent = gapResult.skills_present || candidateSkills;
-    const skillsMissing = gapResult.skills_missing || [];
+    const skillsPresent = nonEmptyArray(gapResult?.skills_present)
+      ? gapResult.skills_present
+      : deterministicAtsCareer.skills_present;
+    const skillsMissing =
+      Array.isArray(gapResult?.skills_missing) && gapResult.skills_missing.length > 0
+        ? gapResult.skills_missing
+        : deterministicAtsCareer.skills_missing;
     const missingSkillsNames = skillsMissing.map((s: any) => s.skill_name);
 
     // 6. Roadmap Generation for missing skills
@@ -273,7 +317,7 @@ export async function POST(request: Request) {
       ]
     }`;
 
-    let roadmapResult: any;
+    let roadmapResult: any = {};
     try {
       roadmapResult = await mistralService.generateStructuredCompletion(
         roadmapPrompt,
@@ -281,15 +325,12 @@ export async function POST(request: Request) {
         'Roadmap'
       );
     } catch {
-      roadmapResult = {
-        weekly_plan: [
-          { week_number: 1, topic: 'Kubernetes pods, orchestration, and minikube deployments', resource_link: 'https://kubernetes.io/docs/tutorials/', milestone: 'Deploy local pod config via Minikube' },
-          { week_number: 2, topic: 'CI/CD Pipelines with GitHub Actions and deployment keys', resource_link: 'https://github.com/features/actions', milestone: 'Setup continuous integration template' },
-          { week_number: 3, topic: 'Pinecone Vector Spaces, database indexing, and RAG', resource_link: 'https://docs.pinecone.io/', milestone: 'Write similarity search code query module' }
-        ]
-      };
+      roadmapResult = {};
     }
-    const weeklyPlan = roadmapResult.weekly_plan || [];
+    const weeklyPlan =
+      Array.isArray(roadmapResult?.weekly_plan) && roadmapResult.weekly_plan.length > 0
+        ? roadmapResult.weekly_plan
+        : deterministicAtsCareer.weekly_plan;
 
     // 7. Interview Prep Questions (10 technical + 5 behavioral)
     const prepPrompt = `
@@ -321,7 +362,7 @@ export async function POST(request: Request) {
       ]
     }`;
 
-    let prepResult: any;
+    let prepResult: any = {};
     try {
       prepResult = await mistralService.generateStructuredCompletion(
         prepPrompt,
@@ -329,50 +370,34 @@ export async function POST(request: Request) {
         'InterviewPrep'
       );
     } catch {
-      // Fallback questions to guarantee 10 technical and 5 behavioral
-      prepResult = {
-        technical_questions: Array.from({ length: 10 }, (_, i) => ({
-          question: `Technical question ${i + 1} regarding ${recommendedTopRole} and related tools.`,
-          category: 'Technical',
-          beginner_answer: 'Basic explanation focusing on definitions.',
-          intermediate_answer: 'Detailed deployment considerations and standard library calls.',
-          expert_answer: 'Deep architectural tradeoffs, cache optimization, and scaling boundaries.'
-        })),
-        behavioral_questions: Array.from({ length: 5 }, (_, i) => ({
-          question: `Behavioral question ${i + 1} regarding engineering collaboration or resolving tech debt.`,
-          category: 'Behavioral',
-          beginner_answer: 'Standard situational reaction.',
-          intermediate_answer: 'STAR methodology response with a clear project context.',
-          expert_answer: 'Systemic leadership intervention, cultural changes, and root-cause analysis.'
-        }))
-      };
+      prepResult = {};
     }
-    const techQuestions = prepResult.technical_questions || [];
-    const behQuestions = prepResult.behavioral_questions || [];
 
-    // Combine lists and limit to exact requirements
-    const finalTechQuestions = techQuestions.slice(0, 10);
-    const finalBehQuestions = behQuestions.slice(0, 5);
+    const fallbackPrep = generateRoleBasedInterviewQuestions(
+      recommendedTopRole,
+      skillsPresent,
+      missingSkillsNames
+    );
 
-    // Make sure we have 10 + 5
-    while (finalTechQuestions.length < 10) {
-      finalTechQuestions.push({
-        question: `Technical Q${finalTechQuestions.length + 1}: Explain data scalability and caching.`,
-        category: 'Technical',
-        beginner_answer: 'Caching is saving data temporarily to load it faster.',
-        intermediate_answer: 'Use Redis or Memcached to store computed query indices in RAM.',
-        expert_answer: 'Use read-through/write-through cache invalidation patterns, clustering, and shard indices to scale DB access.'
-      });
-    }
-    while (finalBehQuestions.length < 5) {
-      finalBehQuestions.push({
-        question: `Behavioral Q${finalBehQuestions.length + 1}: How do you align technical roadmap shifts?`,
-        category: 'Behavioral',
-        beginner_answer: 'I talk to stakeholders and follow decisions.',
-        intermediate_answer: 'I write RFC design docs and run meetings to capture design feedback.',
-        expert_answer: 'I translate technical architecture changes to direct business outcomes, building alignment matrices.'
-      });
-    }
+    const llmTech = Array.isArray(prepResult?.technical_questions) ? prepResult.technical_questions : [];
+    const llmBeh = Array.isArray(prepResult?.behavioral_questions) ? prepResult.behavioral_questions : [];
+
+    const mergeUniqueQuestions = (primary: any[], fallback: any[], limit: number) => {
+      const merged: any[] = [];
+      const seen = new Set<string>();
+      for (const item of [...primary, ...fallback]) {
+        if (!item?.question) continue;
+        const key = String(item.question).trim().toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        merged.push(item);
+        if (merged.length >= limit) break;
+      }
+      return merged;
+    };
+
+    const finalTechQuestions = mergeUniqueQuestions(llmTech, fallbackPrep.technical_questions, 10);
+    const finalBehQuestions = mergeUniqueQuestions(llmBeh, fallbackPrep.behavioral_questions, 5);
 
     // 8. Document RAG: chunk resume and upload to Pinecone
     const chunks = splitTextIntoChunks(rawText);
@@ -486,15 +511,20 @@ export async function POST(request: Request) {
     // Compile everything into a unified session payload
     const pipelineData = {
       email,
+      candidate_email: candidateEmail,
       name: candidateName,
+      phone: candidatePhone,
+      location: candidateLocation,
+      links: candidateLinks,
       target_role: recommendedTopRole,
       skills_extracted: candidateSkills,
       education: candidateEducation,
       experience: candidateExperience,
       projects: candidateProjects,
+      achievements: candidateAchievements,
       ats_score: finalAtsScore,
-      strengths: atsResult.strengths || [],
-      weaknesses_improvements: atsResult.weaknesses_improvements || [],
+      strengths: finalStrengths,
+      weaknesses_improvements: finalImprovements,
       overlap_percentage: overlapPercentage,
       file_url: fileUrl,
       career_recommendations: topRoles,

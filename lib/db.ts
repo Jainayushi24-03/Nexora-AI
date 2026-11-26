@@ -217,6 +217,95 @@ class DatabaseManager {
       throw err;
     }
   }
+
+  public async searchDocumentChunks(query: string, limit = 4): Promise<any[]> {
+    try {
+      const chunks = await prisma.documentChunk.findMany({
+        include: { document: true },
+        orderBy: { created_at: 'desc' },
+        take: 250,
+      });
+
+      if (chunks.length === 0) return [];
+
+      const stopwords = new Set([
+        'what', 'where', 'when', 'which', 'who', 'whom', 'whose', 'why', 'how',
+        'is', 'are', 'was', 'were', 'be', 'been', 'being', 'the', 'a', 'an',
+        'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by', 'from', 'as',
+        'used', 'use', 'using', 'project', 'document', 'resume', 'tell', 'me', 'about', 'and', 'or'
+      ]);
+
+      const queryLower = query.toLowerCase();
+      const rawTokens = queryLower.match(/[a-z0-9.+#-]+/g) || [];
+      const queryTokens = Array.from(
+        new Set(rawTokens.filter((t) => t.length >= 2 && !stopwords.has(t)))
+      );
+      const effectiveTokens = queryTokens.length > 0 ? queryTokens : rawTokens;
+
+      const seenContent = new Set<string>();
+      const scored: any[] = [];
+
+      for (const chunk of chunks) {
+        const dedupeKey = `${chunk.document.filename}::${chunk.chunk_index}::${chunk.text_content.slice(0, 120)}`;
+        if (seenContent.has(dedupeKey)) continue;
+        seenContent.add(dedupeKey);
+
+        const contentLower = chunk.text_content.toLowerCase();
+        const docLower = chunk.document.filename.toLowerCase();
+        let score = 0;
+
+        for (const tok of effectiveTokens) {
+          const escaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const matches = contentLower.match(new RegExp(`\\b${escaped}\\b`, 'g'));
+          if (matches) {
+            score += 2 + Math.min(matches.length, 4) * 0.5;
+          } else if (contentLower.includes(tok)) {
+            score += 1;
+          }
+          if (docLower.includes(tok)) {
+            score += 0.5;
+          }
+        }
+
+        if (score > 0 || effectiveTokens.length === 0) {
+          scored.push({
+            id: chunk.id,
+            score,
+            payload: {
+              document_name: chunk.document.filename,
+              chunk_index: chunk.chunk_index,
+            },
+            content: chunk.text_content,
+          });
+        }
+      }
+
+      scored.sort((a, b) => b.score - a.score);
+      // If no keyword matched directly, still return most recent unique chunks as context
+      if (scored.length === 0) {
+        for (const chunk of chunks) {
+          const dedupeKey = `${chunk.document.filename}::${chunk.chunk_index}::${chunk.text_content.slice(0, 120)}`;
+          if (seenContent.has(dedupeKey)) continue;
+          seenContent.add(dedupeKey);
+          scored.push({
+            id: chunk.id,
+            score: 0.1,
+            payload: {
+              document_name: chunk.document.filename,
+              chunk_index: chunk.chunk_index,
+            },
+            content: chunk.text_content,
+          });
+          if (scored.length >= limit) break;
+        }
+      }
+
+      return scored.slice(0, limit);
+    } catch (err) {
+      console.error('Failed to search document chunks via Prisma:', err);
+      return [];
+    }
+  }
 }
 
 export const dbManager = new DatabaseManager();

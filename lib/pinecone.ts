@@ -22,7 +22,7 @@ class PineconeService {
   }
 
   private isConfigured() {
-    return this.apiKey && !this.apiKey.startsWith('your_') && !this.apiKey.startsWith('pcsk_');
+    return Boolean(this.apiKey && !this.apiKey.startsWith('your_'));
   }
 
   // Fallback to simple local cosine similarity
@@ -74,7 +74,7 @@ class PineconeService {
       
       if (!hostRes.ok) throw new Error(`Pinecone index description failed: ${hostRes.statusText}`);
       const indexInfo = await hostRes.json();
-      const host = indexInfo.status?.host;
+      const host = indexInfo.host || indexInfo.status?.host;
       if (!host) throw new Error('Host not found in Pinecone index status.');
 
       const vectors = texts.map((text, i) => ({
@@ -138,7 +138,7 @@ class PineconeService {
 
       if (!hostRes.ok) throw new Error(`Pinecone index status check failed: ${hostRes.statusText}`);
       const indexInfo = await hostRes.json();
-      const host = indexInfo.status?.host;
+      const host = indexInfo.host || indexInfo.status?.host;
       if (!host) throw new Error('Host not found.');
 
       const body: any = {
@@ -180,27 +180,7 @@ class PineconeService {
 
   private mockSearch(queryVector: number[], limit: number, filterPayload?: any): any[] {
     if (this.mockStore.length === 0) {
-      // Seed some mock nodes if empty
-      this.mockStore = [
-        {
-          id: 'mock-1',
-          values: Array(1024).fill(0.1),
-          metadata: {
-            content: 'The core systems deployment pipeline requires standard containerization with docker, multi-stage building tags, and kube-scheduler binding endpoints.',
-            document_name: 'MLOps Guidelines.pdf',
-            chunk_index: 0
-          }
-        },
-        {
-          id: 'mock-2',
-          values: Array(1024).fill(0.2),
-          metadata: {
-            content: 'Vector databases like Qdrant and Pinecone index high-dimensional embeddings using Hierarchical Navigable Small World graphs (HNSW) and Scalar Quantization vectors.',
-            document_name: 'Vector Database Handbook.pdf',
-            chunk_index: 0
-          }
-        }
-      ];
+      return [];
     }
 
     const scored = this.mockStore
